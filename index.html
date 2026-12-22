@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="tr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Casebreaker</title>
+<title>TIGERK — Human vs AI | Ergin Lab</title>
 <style>
   :root {
     --ink: #e7dcc4;
@@ -53,14 +53,24 @@
   footer { margin-top: 36px; color: var(--dim); font-size: 13px; line-height: 1.5; }
   a { color: var(--ink); }
   .hidden { display: none; }
+  .duel{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+  .duel-card{border:1px solid var(--line);background:rgba(27,25,22,.78);padding:12px 14px}
+  .duel-card strong{display:flex;justify-content:space-between;gap:8px;font:12px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:var(--dim)}
+  .duel-card b{display:block;font:28px ui-monospace,Menlo,monospace;margin-top:8px}
+  .duel-card small{color:var(--dim);line-height:1.45}
+  .duel-track{height:3px;background:#2a261f;margin-top:9px}
+  .duel-track i{display:block;height:100%;width:0;background:var(--good);transition:width .25s}
+  .ai-track i{background:var(--blood)}
+  .eyebrow{color:var(--dim);font:11px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase}
+  @media(max-width:560px){.wrap{padding:20px 14px 48px}.bars,.duel{grid-template-columns:1fr}.q{font-size:20px}header{align-items:flex-start}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div>
-      <h1>CASEBREAKER</h1>
-      <div class="sub">AN EXAMINATION ROOM &nbsp;·&nbsp; ERGIN KAPLAN</div>
+      <h1>TIGERK <span style="color:var(--blood)">×</span> CASEBREAKER</h1>
+      <div class="sub">HUMAN VS AI &nbsp;·&nbsp; ERGIN LAB / ERGIN KAPLAN</div>
     </div>
     <div class="meta" id="filemeta">FILE —<br>UNOPENED</div>
   </header>
@@ -70,7 +80,13 @@
     <div class="bar"><label><span>PRESSURE</span><span id="pressn">0</span></label><div class="track"><div class="fill bad" id="pressf" style="width:0%"></div></div></div>
   </div>
 
+  <section class="duel" aria-label="İnsan ve yapay zekâ karşılaştırması">
+    <div class="duel-card"><strong><span>HUMAN / SYSTEM EXPERT</span><span>YOU</span></strong><b id="humanScore">0</b><small>Doğru cevap · teknik muhakeme</small><div class="duel-track"><i id="humanTrack"></i></div></div>
+    <div class="duel-card"><strong><span>AI / BENCHMARK</span><span>LOCAL SIM</span></strong><b id="aiScore">0</b><small id="aiStatus">Çevrimdışı rakip hazır · oturum başlamadı</small><div class="duel-track ai-track"><i id="aiTrack"></i></div></div>
+  </section>
   <div class="controls" id="setup">
+    <p class="eyebrow">EXAMINATION LEVEL</p>
+    <p class="note">Dosyaları çöz, teknik muhakemeni göster ve çevrimdışı AI benchmark rakibiyle karşılaştır. Harici API veya anahtar gerekmez.</p>
     <div class="row">
       <select id="rank">
         <option value="1">Apprentice</option>
@@ -104,7 +120,7 @@
 
   <footer>
     Lineage of <a href="https://github.com/eerrgin/Tigerk">Tigerk</a>.
-    The room runs locally. Nothing is sent away.
+    Yerel çalışma · Harici servise veri gönderilmez · AI rakibi çevrimdışı benchmark simülasyonudur.
     Original questions, written for this file.
   </footer>
 </div>
@@ -3428,6 +3444,8 @@ let cred = 100;
 let press = 0;
 let hits = 0;
 let misses = 0;
+let aiHits = 0;
+let aiMisses = 0;
 let locked = false;
 let current = null;
 
@@ -3438,12 +3456,18 @@ function paint() {
   $("pressn").textContent = press;
   $("credf").style.width = cred + "%";
   $("pressf").style.width = press + "%";
+  const total = Math.max(1, hits + misses), aiTotal = Math.max(1, aiHits + aiMisses);
+  $("humanScore").textContent = hits + " / " + (hits + misses);
+  $("aiScore").textContent = aiHits + " / " + (aiHits + aiMisses);
+  $("humanTrack").style.width = (hits / total * 100) + "%";
+  $("aiTrack").style.width = (aiHits / aiTotal * 100) + "%";
+  $("aiStatus").textContent = (aiHits + aiMisses) ? "Benchmark tamamlanan soru: " + (aiHits + aiMisses) : "Çevrimdışı rakip hazır";
 }
 
 function show(id, on) { $(id).classList.toggle("hidden", !on); }
 
 async function boot() {
-  BANK = window.CASEBREAKER_BANK;
+  BANK = CASEBREAKER_BANK;
   const desks = [...new Set(BANK.map(q => q.d))].sort();
   const sel = $("desk");
   for (const d of desks) {
@@ -3464,7 +3488,7 @@ function openFile() {
   const pool = eligible();
   if (!pool.length) return;
   queue = pool.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(12, pool.length));
-  cursor = 0; cred = 100; press = 0; hits = 0; misses = 0;
+  cursor = 0; cred = 100; press = 0; hits = 0; misses = 0; aiHits = 0; aiMisses = 0;
   paint();
   show("setup", false);
   show("ending", false);
@@ -3496,6 +3520,10 @@ function choose(i, btn) {
   locked = true;
   const buttons = [...$("choices").children];
   buttons.forEach(b => b.disabled = true);
+  const rank = +$("rank").value;
+  const aiAccuracy = rank === 1 ? 0.72 : rank === 2 ? 0.84 : 0.93;
+  const aiCorrect = Math.random() < aiAccuracy;
+  if (aiCorrect) aiHits++; else aiMisses++;
   if (i === current.a) {
     btn.classList.add("right");
     hits++;
@@ -3511,6 +3539,7 @@ function choose(i, btn) {
     $("whisper").textContent = pick(whispers.miss);
   }
   $("note").textContent = current.n;
+  $("aiStatus").textContent = aiCorrect ? "AI benchmark doğru." : "AI benchmark bu soruda hata yaptı.";
   paint();
   if (cred <= 0 || press >= 100) {
     $("whisper").textContent = pick(whispers.break);
@@ -3544,7 +3573,7 @@ function finish() {
     body = hits + " held. " + misses + " marked. Read the notes you missed before you open a harder rank.";
   }
   $("verdict").textContent = title;
-  $("summary").textContent = body;
+  $("summary").textContent = body + " | AI benchmark: " + aiHits + " doğru / " + aiMisses + " yanlış. Bu rakip yerel olasılıksal simülasyondur; gerçek bir LLM değerlendirmesi değildir.";
   $("filemeta").innerHTML = "FILE CLOSED<br>" + hits + " / " + (hits + misses);
   try {
     const key = "casebreaker-sittings";
